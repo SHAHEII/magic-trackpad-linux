@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import os
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+REQUIRED_DEB = [
+    "python3",
+    "python3-pyside6.qtcore",
+    "python3-pyside6.qtgui",
+    "python3-pyside6.qtwidgets",
+    "python3-pyside6.qtdbus",
+    "qt6-qpa-plugins",
+    "qt6-wayland",
+    "bluez",
+    "dbus",
+    "systemd",
+    "pkexec",
+    "polkitd",
+    "xinput",
+    "libinput-tools",
+    "libglib2.0-bin",
+]
+
+REQUIRED_ARCH = [
+    "python",
+    "pyside6",
+    "bluez",
+    "polkit",
+    "xorg-xinput",
+    "libinput",
+    "glib2",
+    "systemd",
+]
+
+
+def test_debian_control_declares_runtime_dependencies():
+    text = (ROOT / "packaging" / "debian" / "control").read_text(encoding="utf-8")
+    depends = text.split("Depends:", 1)[1].split("Homepage:", 1)[0]
+    for package in REQUIRED_DEB:
+        assert package in depends
+
+
+def test_pkgbuild_depends_and_finds_root_from_both_directories():
+    text = (ROOT / "packaging" / "arch" / "PKGBUILD").read_text(encoding="utf-8")
+    for package in REQUIRED_ARCH:
+        assert package in text
+    env = os.environ.copy()
+    from_root = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source packaging/arch/PKGBUILD; startdir="$PWD"; _magic_trackpad_root',
+        ],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert from_root.returncode == 0, from_root.stderr
+    assert Path(from_root.stdout.strip()) == ROOT
+    from_arch = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source ./PKGBUILD; startdir="$PWD"; _magic_trackpad_root',
+        ],
+        cwd=ROOT / "packaging" / "arch",
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert from_arch.returncode == 0, from_arch.stderr
+    assert Path(from_arch.stdout.strip()) == ROOT
+
+
+def test_deb_builds_and_ships_helper():
+    subprocess.run(["bash", "packaging/debian/build-deb.sh"], cwd=ROOT, check=True)
+    deb = ROOT / "dist" / "magic-trackpad_1.0.0-1_all.deb"
+    info = subprocess.run(["dpkg-deb", "-I", str(deb)], capture_output=True, text=True, check=True)
+    for package in REQUIRED_DEB:
+        assert package in info.stdout
+    listing = subprocess.run(
+        ["dpkg-deb", "-c", str(deb)], capture_output=True, text=True, check=True
+    )
+    assert "./usr/bin/magic-trackpad" in listing.stdout
+    assert "libexec/magic-trackpad/magic-trackpad-root" in listing.stdout
+    assert "io.github.shaheii.MagicTrackpad.desktop" in listing.stdout
+    assert "io.github.shaheii.MagicTrackpad.policy" in listing.stdout
+    assert "magic-trackpad.service" in listing.stdout

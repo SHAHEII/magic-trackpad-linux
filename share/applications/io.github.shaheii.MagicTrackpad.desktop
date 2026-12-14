@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Magic Trackpad
+GenericName=Trackpad setup
+Comment=Set up and configure an Apple Magic Trackpad
+Exec=magic-trackpad
+Icon=io.github.shaheii.MagicTrackpad
+Terminal=false
+Categories=Settings;HardwareSettings;Qt;
+Keywords=trackpad;apple;magic;bluetooth;touchpad;
+StartupWMClass=magic-trackpad
+StartupNotify=true
