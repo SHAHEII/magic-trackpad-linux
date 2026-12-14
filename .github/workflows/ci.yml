@@ -43,3 +43,10 @@ jobs:
         run: python -m magic_trackpad --quit-after-start
       - name: Xvfb diagnostics
         run: xvfb-run -a python -m magic_trackpad --diagnose
+
+  makepkg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: makepkg twice from packaging/arch and from the repo root
+        run: docker run --rm -v "${{ github.workspace }}":/src:rw archlinux:base-devel bash /src/packaging/arch/ci-makepkg.sh

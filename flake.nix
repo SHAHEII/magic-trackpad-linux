@@ -14,7 +14,7 @@
         let
           magic-trackpad = pkgs.python3Packages.buildPythonApplication {
             pname = "magic-trackpad";
-            version = "1.0.0";
+            version = "1.0.1";
             pyproject = true;
             src = ./.;
             build-system = [ pkgs.python3Packages.setuptools ];

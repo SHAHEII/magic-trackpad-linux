@@ -4,15 +4,27 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-version="1.0.0-1"
+version="1.0.1-1"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
-mkdir -p "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/lib/python3/dist-packages" "$stage/usr/share/doc/magic-trackpad"
+# The stage is a temp directory outside the source tree. Payload is the Python
+# package plus the data files install-extra.sh reads from share/. packaging/
+# is not copied: packaging/arch/src and packaging/arch/pkg appear when makepkg
+# is run from this repo, and copying them would nest the build tree.
+case "$stage" in
+  "$root"|"$root"/*)
+    echo "refusing to stage the .deb inside the source tree ($stage)" >&2
+    exit 1
+    ;;
+esac
 
-cp -a "$root/magic_trackpad" "$stage/usr/lib/python3/dist-packages/"
-find "$stage/usr/lib/python3/dist-packages" -type d -name '__pycache__' -print0 | xargs -0r rm -rf
-find "$stage/usr/lib/python3/dist-packages" -name '*.pyc' -delete
+mkdir -p "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/lib/python3/dist-packages/magic_trackpad" "$stage/usr/share/doc/magic-trackpad"
+
+tar -C "$root/magic_trackpad" \
+  --exclude='__pycache__' \
+  --exclude='*.pyc' \
+  -cf - . | tar -C "$stage/usr/lib/python3/dist-packages/magic_trackpad" -xf -
 
 cat >"$stage/usr/bin/magic-trackpad" <<'EOF'
 #!/usr/bin/python3
@@ -29,7 +41,7 @@ cp "$root/LICENSE" "$stage/usr/share/doc/magic-trackpad/copyright"
 cat >"$stage/usr/share/doc/magic-trackpad/changelog" <<EOF
 magic-trackpad (${version}) unstable; urgency=medium
 
-  * Initial release.
+  * Package only the files the build needs so makepkg can run from packaging/arch.
 
  -- SHAHEII <shaheii@users.noreply.github.com>  Mon, 14 Dec 2026 16:00:00 +0000
 EOF

@@ -21,7 +21,7 @@ Build the package, then install it. The `.deb` depends on PySide6, BlueZ, pkexec
 ```bash
 sudo apt install python3 dpkg-dev
 ./packaging/debian/build-deb.sh
-sudo apt install ./dist/magic-trackpad_1.0.0-1_all.deb
+sudo apt install ./dist/magic-trackpad_1.0.1-1_all.deb
 ```
 
 `apt` will pull the runtime dependencies listed in the package.
