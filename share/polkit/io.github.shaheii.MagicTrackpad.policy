@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>Magic Trackpad</vendor>
+  <vendor_url>https://github.com/SHAHEII/magic-trackpad-linux</vendor_url>
+  <action id="io.github.shaheii.MagicTrackpad.root">
+    <description>Apply Magic Trackpad system fixes</description>
+    <message>Authentication is required to install or remove Magic Trackpad driver fixes (kernel module options, libinput quirks, udev rules, and BlueZ input.conf).</message>
+    <icon_name>io.github.shaheii.MagicTrackpad</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPER@</annotate>
+  </action>
+</policyconfig>

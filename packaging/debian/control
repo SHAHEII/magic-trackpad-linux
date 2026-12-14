@@ -1,0 +1,27 @@
+Package: magic-trackpad
+Version: 1.0.0-1
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: SHAHEII <shaheii@users.noreply.github.com>
+Depends: python3,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtwidgets,
+         python3-pyside6.qtdbus,
+         qt6-qpa-plugins,
+         qt6-wayland,
+         bluez,
+         dbus,
+         systemd,
+         pkexec,
+         polkitd,
+         xinput,
+         libinput-tools,
+         libglib2.0-bin
+Homepage: https://github.com/SHAHEII/magic-trackpad-linux
+Description: Configure an Apple Magic Trackpad
+ Pair, connect, and configure Magic Trackpad 1, Magic Trackpad 2,
+ and the 2024 USB-C model over Bluetooth and USB. Applies touchpad
+ settings on KDE Plasma, X11, GNOME, and Hyprland, and can install
+ optional kernel, libinput, udev, and BlueZ fixes.

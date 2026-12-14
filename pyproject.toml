@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "magic-trackpad"
+version = "1.0.0"
+description = "Set up and configure an Apple Magic Trackpad on Linux"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "SHAHEII" }]
+dependencies = ["PySide6>=6.5"]
+
+[project.scripts]
+magic-trackpad = "magic_trackpad.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["magic_trackpad*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["magic_trackpad", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"magic_trackpad/bluez.py" = ["ARG002"]
+"magic_trackpad/gui/window.py" = ["E402"]

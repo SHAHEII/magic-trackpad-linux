@@ -1,0 +1,69 @@
+# Maintainer: SHAHEII <shaheii@users.noreply.github.com>
+# Build from the repo root (`makepkg -p` is not required; a root PKGBUILD
+# symlink points here) or from this directory (`makepkg`).
+pkgname=magic-trackpad
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Set up and configure an Apple Magic Trackpad on Linux"
+arch=('any')
+url="https://github.com/SHAHEII/magic-trackpad-linux"
+license=('GPL-3.0-or-later')
+depends=(
+  'python'
+  'pyside6'
+  'bluez'
+  'polkit'
+  'xorg-xinput'
+  'libinput'
+  'glib2'
+  'systemd'
+)
+makedepends=(
+  'python-build'
+  'python-installer'
+  'python-setuptools'
+  'python-wheel'
+)
+source=()
+sha256sums=()
+
+_magic_trackpad_root() {
+  local candidate
+  local here=""
+  if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+    here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+  fi
+  for candidate in "${startdir:-}" "$(pwd)" "$here"; do
+    [[ -z "$candidate" ]] && continue
+    if [[ -f "$candidate/pyproject.toml" && -d "$candidate/magic_trackpad" ]]; then
+      (cd "$candidate" && pwd)
+      return 0
+    fi
+    if [[ -f "$candidate/../../pyproject.toml" && -d "$candidate/../../magic_trackpad" ]]; then
+      (cd "$candidate/../.." && pwd)
+      return 0
+    fi
+  done
+  echo "magic-trackpad: cannot find the repo root from startdir=${startdir:-} pwd=$(pwd)" >&2
+  return 1
+}
+
+prepare() {
+  local root
+  root="$(_magic_trackpad_root)"
+  rm -rf "$srcdir/magic-trackpad"
+  mkdir -p "$srcdir/magic-trackpad"
+  cp -a "$root/magic_trackpad" "$root/pyproject.toml" "$root/README.md" "$root/LICENSE" \
+    "$root/share" "$root/packaging" "$srcdir/magic-trackpad/"
+}
+
+build() {
+  cd "$srcdir/magic-trackpad"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$srcdir/magic-trackpad"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  bash packaging/install-extra.sh "$pkgdir" /usr
+}
