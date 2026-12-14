@@ -77,9 +77,50 @@ def test_pkgbuild_depends_and_finds_root_from_both_directories():
     assert Path(from_arch.stdout.strip()) == ROOT
 
 
+def test_copy_source_survives_srcdir_inside_packaging(tmp_path: Path):
+    """makepkg's srcdir is packaging/arch/src, which sits inside packaging/."""
+    source = tmp_path / "magic-trackpad-linux"
+    (source / "magic_trackpad").mkdir(parents=True)
+    (source / "magic_trackpad" / "__init__.py").write_text('__version__ = "1.0.1"\n')
+    (source / "share" / "applications").mkdir(parents=True)
+    (source / "share" / "applications" / "app.desktop").write_text("[Desktop Entry]\n")
+    (source / "packaging").mkdir()
+    (source / "pyproject.toml").write_text("[project]\nname='magic-trackpad'\n")
+    (source / "README.md").write_text("readme\n")
+    (source / "LICENSE").write_text("GPL\n")
+    script = ROOT / "packaging" / "install-extra.sh"
+    (source / "packaging" / "install-extra.sh").write_text(script.read_text(encoding="utf-8"))
+    arch = source / "packaging" / "arch"
+    (arch / "src").mkdir(parents=True)
+    (arch / "pkg").mkdir()
+    (arch / "magic-trackpad-1.0.1-1-any.pkg.tar.zst").write_bytes(b"not a real package")
+    (source / "src").mkdir()
+    (source / "magic-trackpad-1.0.1-1-any.pkg.tar.zst").write_bytes(b"root leftover")
+
+    def run_copy(dest: Path) -> None:
+        result = subprocess.run(
+            ["bash", str(ROOT / "packaging" / "copy-source.sh"), str(source), str(dest)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert (dest / "pyproject.toml").is_file()
+        assert (dest / "packaging" / "install-extra.sh").is_file()
+        assert not (dest / "packaging" / "arch").exists()
+        assert not (dest / "src").exists()
+        assert list(dest.glob("*.pkg.tar*")) == []
+
+    nested = arch / "src" / "magic-trackpad"
+    run_copy(nested)
+    run_copy(nested)
+    run_copy(source / "src" / "magic-trackpad")
+    run_copy(source / "src" / "magic-trackpad")
+
+
 def test_deb_builds_and_ships_helper():
     subprocess.run(["bash", "packaging/debian/build-deb.sh"], cwd=ROOT, check=True)
-    deb = ROOT / "dist" / "magic-trackpad_1.0.0-1_all.deb"
+    deb = ROOT / "dist" / "magic-trackpad_1.0.1-1_all.deb"
     info = subprocess.run(["dpkg-deb", "-I", str(deb)], capture_output=True, text=True, check=True)
     for package in REQUIRED_DEB:
         assert package in info.stdout
