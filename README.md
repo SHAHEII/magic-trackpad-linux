@@ -41,7 +41,7 @@ sudo apt install ./dist/magic-trackpad_1.1.0-1_all.deb
 
 `apt` will pull the runtime dependencies listed in the package.
 
-## Install on Arch and CachyOS
+## Install on Arch Distros
 
 From the repository root, or from `packaging/arch`. Both work:
 
@@ -107,7 +107,7 @@ sudo python3 -m magic_trackpad --root-helper install all
 ## First run
 
 1. Open **Magic Trackpad**.
-2. For Bluetooth, put the pad in pairing mode (hold the power button until the light blinks) and use **Pair and connect**. Choose **PIN 0000** if the original trackpad refuses to pair. A Lightning or USB-C cable does not need pairing.
+2. For Bluetooth, put the pad in pairing mode and use **Pair and connect**. Choose **PIN 0000** if the original trackpad refuses to pair. A Lightning or USB-C cable does not need pairing.
 3. Set tap, scrolling, click method, and pointer speed, then **Apply**. The app says **Could not apply** when the desktop did not take the change.
 4. Run **Diagnostics**. If it recommends a fix, install it from **System fixes** (administrator password). Files you already had are kept or backed up, and **Undo** puts them back.
 
