@@ -41,7 +41,7 @@ sudo apt install ./dist/magic-trackpad_1.1.0-1_all.deb
 
 `apt` will pull the runtime dependencies listed in the package.
 
-## Install on Arch Distros
+## Install on Arch Based Distros
 
 From the repository root, or from `packaging/arch`. Both work:
 
