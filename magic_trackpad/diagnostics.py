@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from magic_trackpad.battery import scan_batteries
 from magic_trackpad.detect import scan_devices
-from magic_trackpad.fixes import BLUETOOTH_KEYS, is_managed
+from magic_trackpad.fixes import BLUETOOTH_KEYS, is_managed, quirks_cover
 from magic_trackpad.ids import PRODUCT_USBC
 from magic_trackpad.inventory import build_inventory, primary_device
 from magic_trackpad.kernel import mt2_supported, parse_kernel_version, usbc_supported
@@ -26,6 +26,32 @@ class Check:
 
 def _add(checks: list[Check], name: str, status: str, detail: str) -> None:
     checks.append(Check(name, status, detail))
+
+
+def _quirks_check(paths: SystemPaths, devices) -> tuple[str, str]:
+    """Accept our file, the user's own, or the sections libinput ships itself."""
+    products = sorted({device.product for device in devices}) or [PRODUCT_USBC]
+    local = read_text(paths.quirks)
+    if all(quirks_cover(local, product) for product in products):
+        return "pass", f"{paths.quirks} covers this trackpad."
+    shipped_files = sorted(paths.system_quirks_dir.glob("*.quirks"))
+    shipped = "\n".join(read_text(path) for path in shipped_files)
+    if all(quirks_cover(f"{shipped}\n{local}", product) for product in products):
+        return "pass", "libinput already includes settings for this trackpad. No fix is needed."
+    if not shipped_files:
+        return "info", "libinput's own quirks were not found, so this could not be checked."
+    return (
+        "fail" if devices and PRODUCT_USBC in products else "warn",
+        "This libinput has no complete settings for the trackpad. USB-C pads need "
+        "AttrPressureRange=3:0 or touches jump or drop. Install the libinput quirks fix.",
+    )
+
+
+def _unbound_hint(transport: str) -> str:
+    hint = "hid-magicmouse is not bound. "
+    if transport == "bluetooth":
+        hint += "UserspaceHID=true bypasses it; install the Bluetooth fix and reconnect. "
+    return hint + "A too-old kernel also leaves USB-C on hid-generic."
 
 
 def collect_checks(
@@ -75,11 +101,7 @@ def collect_checks(
                 "pass" if driver_ok else "fail",
                 f"{device.generation} via {device.transport}, vendor={device.vendor:#06x} "
                 f"product={device.product:#06x} version={device.version:#x} driver={driver}. "
-                + (
-                    "hid-magicmouse is bound."
-                    if driver_ok
-                    else "hid-magicmouse is not bound. UserspaceHID=true bypasses it; install the Bluetooth fix and reconnect. A too-old kernel also leaves USB-C on hid-generic."
-                ),
+                + ("hid-magicmouse is bound." if driver_ok else _unbound_hint(device.transport)),
             )
             if device.product == PRODUCT_USBC and not usb_c_ok:
                 _add(
@@ -143,29 +165,7 @@ def collect_checks(
     else:
         _add(checks, "Battery", "info", "No trackpad to read a battery from.")
 
-    quirks = read_text(paths.quirks)
-    if (
-        is_managed(quirks)
-        and "0x0324" in quirks
-        and "AttrPressureRange=3:0" in quirks
-        and "AttrPalmSizeThreshold=900" in quirks
-    ):
-        _add(checks, "libinput quirks", "pass", str(paths.quirks))
-    elif quirks and "0x0324" in quirks:
-        _add(
-            checks,
-            "libinput quirks",
-            "warn",
-            "A quirks file mentions 0x0324 but is not the Magic Trackpad managed file.",
-        )
-    else:
-        level = "fail" if any(device.product == PRODUCT_USBC for device in devices) else "warn"
-        _add(
-            checks,
-            "libinput quirks",
-            level,
-            "Managed quirks are not installed. USB-C pads need AttrPressureRange=3:0 or touches jump or drop. Palm threshold 900 avoids the jumpy cursor.",
-        )
+    _add(checks, "libinput quirks", *_quirks_check(paths, devices))
 
     rules = read_text(paths.udev_rules)
     _add(

@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
+from magic_trackpad import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -11,6 +16,7 @@ REQUIRED_DEB = [
     "python3-pyside6.qtgui",
     "python3-pyside6.qtwidgets",
     "python3-pyside6.qtdbus",
+    "python3-pyside6.qtnetwork",
     "qt6-qpa-plugins",
     "qt6-wayland",
     "bluez",
@@ -118,9 +124,20 @@ def test_copy_source_survives_srcdir_inside_packaging(tmp_path: Path):
     run_copy(source / "src" / "magic-trackpad")
 
 
+def test_every_package_has_the_same_version():
+    for name, pattern in {
+        "pyproject.toml": r'(?m)^version = "(.+)"',
+        "packaging/arch/PKGBUILD": r"(?m)^pkgver=(.+)$",
+        "packaging/debian/control": r"(?m)^Version: (.+)-1$",
+        "packaging/debian/build-deb.sh": r'(?m)^version="(.+)-1"',
+    }.items():
+        assert re.findall(pattern, (ROOT / name).read_text(encoding="utf-8")) == [__version__], name
+
+
+@pytest.mark.skipif(shutil.which("dpkg-deb") is None, reason="dpkg-deb is not installed")
 def test_deb_builds_and_ships_helper():
     subprocess.run(["bash", "packaging/debian/build-deb.sh"], cwd=ROOT, check=True)
-    deb = ROOT / "dist" / "magic-trackpad_1.0.1-1_all.deb"
+    deb = ROOT / "dist" / f"magic-trackpad_{__version__}-1_all.deb"
     info = subprocess.run(["dpkg-deb", "-I", str(deb)], capture_output=True, text=True, check=True)
     for package in REQUIRED_DEB:
         assert package in info.stdout

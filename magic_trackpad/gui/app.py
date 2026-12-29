@@ -9,9 +9,10 @@ from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from magic_trackpad.gui.theme import STYLESHEET
+from magic_trackpad.gui.theme import apply_theme
 from magic_trackpad.gui.window import MainWindow
 from magic_trackpad.ids import APP_ID, APP_NAME
+from magic_trackpad.store import SettingsStore
 
 SERVER_NAME = APP_ID
 
@@ -54,11 +55,12 @@ def run_gui(start_hidden: bool = False, quit_after_start: bool = False) -> int:
     app.setOrganizationDomain("io.github.shaheii")
     app.setDesktopFileName(APP_ID)
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLESHEET)
+    store = SettingsStore()
+    apply_theme(app, store.settings.accent_color)
 
     if not quit_after_start and _another_instance_is_running():
         return 0
-    window = MainWindow(quit_after_start=quit_after_start)
+    window = MainWindow(store=store, quit_after_start=quit_after_start)
 
     def show_window() -> None:
         window.show()

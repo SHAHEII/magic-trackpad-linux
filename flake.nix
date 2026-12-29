@@ -6,37 +6,55 @@
   outputs = { self, nixpkgs }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
-      forAll = f: nixpkgs.lib.genAttrs systems (system:
-        let pkgs = nixpkgs.legacyPackages.${system};
-        in f pkgs);
-    in {
-      packages = forAll (pkgs:
-        let
-          magic-trackpad = pkgs.python3Packages.buildPythonApplication {
-            pname = "magic-trackpad";
-            version = "1.0.1";
-            pyproject = true;
-            src = ./.;
-            build-system = [ pkgs.python3Packages.setuptools ];
-            dependencies = [ pkgs.python3Packages.pyside6 ];
-            nativeBuildInputs = [ pkgs.makeWrapper ];
-            makeWrapperArgs = [
-              "--prefix PATH : ${pkgs.lib.makeBinPath [
-                pkgs.bluez
-                pkgs.xorg.xinput
-                pkgs.libinput
-                pkgs.polkit
-                pkgs.glib
-                pkgs.systemd
-              ]}"
-            ];
-            postInstall = ''
-              bash packaging/install-extra.sh "$out" "$out"
-            '';
-          };
-        in {
-          inherit magic-trackpad;
-          default = magic-trackpad;
-        });
+      forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      packages = forAll (pkgs: rec {
+        magic-trackpad = pkgs.callPackage ./nix/package.nix { };
+        default = magic-trackpad;
+      });
+
+      overlays.default = final: _prev: {
+        magic-trackpad = final.callPackage ./nix/package.nix { };
+      };
+
+      nixosModules.default = ./nix/module.nix;
+      nixosModules.magic-trackpad = self.nixosModules.default;
+
+      checks = forAll (pkgs: {
+        package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+
+        # Builds /etc for a system with everything on, then reads the result.
+        module =
+          let
+            system = nixpkgs.lib.nixosSystem {
+              modules = [
+                self.nixosModules.default
+                {
+                  nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                  programs.magic-trackpad = {
+                    enable = true;
+                    trayAtLogin = true;
+                    systemFixes = { enable = true; quirks = true; };
+                  };
+                  boot.loader.grub.enable = false;
+                  fileSystems."/" = { device = "none"; fsType = "tmpfs"; };
+                  system.stateVersion = "26.05";
+                }
+              ];
+            };
+          in
+          pkgs.runCommand "magic-trackpad-module-check" { } ''
+            etc=${system.config.system.build.etc}/etc
+            grep -q emulate_3button=0 $etc/modprobe.d/hid_magicmouse.conf
+            grep -q AttrPressureRange=3:0 $etc/libinput/local-overrides.quirks
+            grep -q 'power/control' $etc/udev/rules.d/99-magic-trackpad.rules
+            grep -q UserspaceHID=false $etc/bluetooth/input.conf
+            grep -q IdleTimeout=0 $etc/bluetooth/input.conf
+            grep -q ClassicBondedOnly=false $etc/bluetooth/input.conf
+            grep -q -- --tray $etc/xdg/autostart/io.github.shaheii.MagicTrackpad.desktop
+            touch $out
+          '';
+      });
     };
 }

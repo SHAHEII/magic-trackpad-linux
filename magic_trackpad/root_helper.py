@@ -10,11 +10,12 @@ import sys
 from pathlib import Path
 
 from magic_trackpad.fixes import (
-    QUIRKS_TEXT,
     UDEV_TEXT,
     is_managed,
     merge_input_conf,
+    merge_quirks,
     modprobe_text,
+    split_quirks,
     sysfs_parameter_values,
 )
 from magic_trackpad.model import KernelSettings
@@ -32,6 +33,24 @@ def _emit(ok: bool, messages: list[str], action: str) -> int:
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+def _backup_foreign(path: Path, backup: Path) -> list[str]:
+    """Save a file this app did not write before it is replaced."""
+    if not path.exists() or is_managed(read_text(path)):
+        return []
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_bytes(path.read_bytes())
+    return [f"Saved your existing {path} to {backup}."]
+
+
+def _restore_foreign(path: Path, backup: Path) -> list[str]:
+    if not backup.is_file() or path.exists():
+        return []
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(backup.read_bytes())
+    backup.unlink()
+    return [f"Restored your original {path}."]
 
 
 def _read_params(paths: SystemPaths) -> dict[str, str]:
@@ -66,20 +85,28 @@ def install_modprobe(paths: SystemPaths, settings: KernelSettings) -> list[str]:
     previous = _read_params(paths)
     if previous and not paths.modprobe_backup.exists():
         paths.modprobe_backup.write_text(json.dumps(previous), encoding="utf-8")
+    notes = _backup_foreign(paths.modprobe, paths.modprobe_file_backup)
     _write(paths.modprobe, modprobe_text(settings))
-    notes = [f"Wrote {paths.modprobe}."]
+    notes.append(f"Wrote {paths.modprobe}.")
     notes.extend(_write_params(paths, sysfs_parameter_values(settings)))
     return notes
 
 
 def install_quirks(paths: SystemPaths) -> list[str]:
-    _write(paths.quirks, QUIRKS_TEXT)
-    return [f"Wrote {paths.quirks}. Reconnect the trackpad so libinput re-reads quirks."]
+    current = read_text(paths.quirks)
+    notes: list[str] = []
+    if current and not split_quirks(current)[0]:
+        paths.state_dir.mkdir(parents=True, exist_ok=True)
+        paths.quirks_backup.write_bytes(paths.quirks.read_bytes())
+        notes.append(f"Kept your sections in {paths.quirks}. A copy is in {paths.quirks_backup}.")
+    _write(paths.quirks, merge_quirks(current))
+    return notes + [f"Wrote {paths.quirks}. Reconnect the trackpad so libinput re-reads quirks."]
 
 
 def install_udev(paths: SystemPaths, runner=run_cmd) -> list[str]:
+    notes = _backup_foreign(paths.udev_rules, paths.udev_backup)
     _write(paths.udev_rules, UDEV_TEXT)
-    notes = [f"Wrote {paths.udev_rules}."]
+    notes.append(f"Wrote {paths.udev_rules}.")
     if paths.etc != Path("/etc"):
         notes.append("Skipped udevadm reload because this is not the system /etc.")
         return notes
@@ -129,6 +156,7 @@ def _remove_managed(path: Path) -> str:
 
 def undo_modprobe(paths: SystemPaths) -> list[str]:
     notes = [_remove_managed(paths.modprobe)]
+    notes.extend(_restore_foreign(paths.modprobe, paths.modprobe_file_backup))
     if paths.modprobe_backup.is_file():
         try:
             previous = json.loads(paths.modprobe_backup.read_text(encoding="utf-8"))
@@ -143,11 +171,22 @@ def undo_modprobe(paths: SystemPaths) -> list[str]:
 
 
 def undo_quirks(paths: SystemPaths) -> list[str]:
-    return [_remove_managed(paths.quirks)]
+    current = read_text(paths.quirks)
+    found, rest = split_quirks(current)
+    if not found:
+        if is_managed(current):
+            return [f"Refusing to change {paths.quirks}; its managed sections were edited."]
+        return [f"No Magic Trackpad sections are installed in {paths.quirks}."]
+    if rest:
+        _write(paths.quirks, rest)
+        return [f"Removed the Magic Trackpad sections from {paths.quirks} and kept yours."]
+    paths.quirks.unlink()
+    return [f"Removed {paths.quirks}."]
 
 
 def undo_udev(paths: SystemPaths, runner=run_cmd) -> list[str]:
     notes = [_remove_managed(paths.udev_rules)]
+    notes.extend(_restore_foreign(paths.udev_rules, paths.udev_backup))
     if paths.etc == Path("/etc"):
         runner(["udevadm", "control", "--reload"])
     return notes

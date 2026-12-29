@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
+      - name: Debian package
+        run: ./packaging/debian/build-deb.sh
+      - name: Debian package starts on Debian 13
+        run: |
+          docker run --rm -v "$PWD/dist":/dist:ro debian:trixie sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /dist/*.deb
+            QT_QPA_PLATFORM=offscreen magic-trackpad --quit-after-start'
+      - name: Arch package
+        run: docker run --rm -v "${{ github.workspace }}":/src:rw archlinux:base-devel bash /src/packaging/arch/ci-makepkg.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir "$RUNNER_TEMP/release"
+          cp dist/*.deb "magic-trackpad-${version}-1-any.pkg.tar.zst" "$RUNNER_TEMP/release/"
+          awk -v heading="## ${version}" '$0 == heading {on=1; next} /^## / {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          cd "$RUNNER_TEMP/release"
+          sha256sum * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Magic Trackpad ${version}" --notes-file "$RUNNER_TEMP/notes.md" *

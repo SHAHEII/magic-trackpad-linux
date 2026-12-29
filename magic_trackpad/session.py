@@ -4,10 +4,16 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 
 def session_env(env: dict[str, str] | None = None) -> dict[str, str]:
     return dict(os.environ if env is None else env)
+
+
+def is_nixos() -> bool:
+    """NixOS builds /etc from its configuration, so the app cannot install fixes there."""
+    return Path("/etc/NIXOS").exists()
 
 
 def desktop_and_display(env: dict[str, str] | None = None) -> tuple[str, str]:

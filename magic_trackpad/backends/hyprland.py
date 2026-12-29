@@ -19,7 +19,7 @@ from magic_trackpad.backends.result import ApplyResult
 from magic_trackpad.ids import MARKER, looks_like_magic_trackpad_name
 from magic_trackpad.model import TouchpadSettings
 from magic_trackpad.paths import hypr_config_dir
-from magic_trackpad.util import run_cmd
+from magic_trackpad.util import read_text, run_cmd
 
 REQUIRE_MARKER = f"-- {MARKER}-require"
 REQUIRE_LINE = 'pcall(require, "magic_trackpad")'
@@ -69,6 +69,16 @@ def names_from_hyprctl(text: str) -> list[str]:
         if looks_like_magic_trackpad_name(name) and name not in unique:
             unique.append(name)
     return unique
+
+
+def names_from_lua(text: str) -> list[str]:
+    """Trackpad names a previous apply saved in magic_trackpad.lua."""
+    names: list[str] = []
+    for match in re.finditer(r'(?m)^\s*name = "((?:\\.|[^"\\])*)",\s*$', text):
+        name = re.sub(r"\\(.)", r"\1", match.group(1))
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def lua_quote(value: str) -> str:
@@ -204,14 +214,19 @@ def apply_hyprland(
         else:
             try:
                 directory.mkdir(parents=True, exist_ok=True)
-                (directory / LUA_NAME).write_text(lua_file(names, settings), encoding="utf-8")
+                # A disconnected pad is missing from hyprctl. Keep the names saved
+                # earlier so applying without it does not erase its settings.
+                lua_path = directory / LUA_NAME
+                saved = names_from_lua(read_text(lua_path))
+                known = names + [name for name in saved if name not in names]
+                lua_path.write_text(lua_file(known, settings), encoding="utf-8")
                 config_path.write_text(ensure_require(existing), encoding="utf-8")
                 persisted = True
                 if not existing:
                     warnings.append(
                         "Created hyprland.lua containing only the Magic Trackpad include."
                     )
-                if not names:
+                if not known:
                     warnings.append(
                         "magic_trackpad.lua has no hl.device call until a trackpad name is known."
                     )

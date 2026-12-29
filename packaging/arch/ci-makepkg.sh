@@ -20,9 +20,9 @@ su builder -s /bin/bash -c 'cd /src && makepkg -f --noconfirm --nodeps && makepk
 
 su builder -s /bin/bash <<'EOF'
 set -euo pipefail
-ls /src/packaging/arch/magic-trackpad-1.0.1-1-any.pkg.tar.*
-ls /src/magic-trackpad-1.0.1-1-any.pkg.tar.*
-archive=$(echo /src/packaging/arch/magic-trackpad-1.0.1-1-any.pkg.tar.*)
+ls /src/packaging/arch/magic-trackpad-1.1.0-1-any.pkg.tar.*
+ls /src/magic-trackpad-1.1.0-1-any.pkg.tar.*
+archive=$(echo /src/packaging/arch/magic-trackpad-1.1.0-1-any.pkg.tar.*)
 if tar -tf "$archive" | grep -E 'packaging/arch/(src|pkg)/'; then
   echo "built package contains makepkg leftovers" >&2
   exit 1

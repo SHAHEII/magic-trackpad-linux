@@ -14,6 +14,21 @@ The 2021 trackpad is the same `0265` id with HID version `0x0110`. Details, incl
 
 Plasma is the primary desktop (X11 and Wayland). Hyprland 0.57 and newer is configured with `hyprctl eval` of `hl.device`, persisted by making `hyprland.lua` require a generated file. GNOME uses `gsettings`.
 
+![The Status page](docs/images/status.png)
+
+The app takes its whole look from one colour. Pick a preset or any colour of your own on the **Appearance** page.
+
+![The Touchpad page in teal](docs/images/touchpad-teal.png)
+
+## Download
+
+Ready-made Arch and Debian packages are on the [releases page](https://github.com/SHAHEII/magic-trackpad-linux/releases/latest).
+
+```bash
+sudo pacman -U magic-trackpad-1.1.0-1-any.pkg.tar.zst   # Arch and CachyOS
+sudo apt install ./magic-trackpad_1.1.0-1_all.deb       # Debian 13
+```
+
 ## Install on Debian 13 (trixie)
 
 Build the package, then install it. The `.deb` depends on PySide6, BlueZ, pkexec, xinput, libinput, gsettings, and the Qt platform plugins for X11 and Wayland:
@@ -21,7 +36,7 @@ Build the package, then install it. The `.deb` depends on PySide6, BlueZ, pkexec
 ```bash
 sudo apt install python3 dpkg-dev
 ./packaging/debian/build-deb.sh
-sudo apt install ./dist/magic-trackpad_1.0.1-1_all.deb
+sudo apt install ./dist/magic-trackpad_1.1.0-1_all.deb
 ```
 
 `apt` will pull the runtime dependencies listed in the package.
@@ -41,10 +56,39 @@ makepkg -si
 
 The root `PKGBUILD` is a symlink to `packaging/arch/PKGBUILD`. `makepkg` looks for the file in the current directory, and the script locates the source tree from either place.
 
-## Nix
+## Install on NixOS
+
+Add the flake and import its module:
+
+```nix
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.magic-trackpad.url = "github:SHAHEII/magic-trackpad-linux";
+
+  outputs = { nixpkgs, magic-trackpad, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        magic-trackpad.nixosModules.default
+        {
+          programs.magic-trackpad = {
+            enable = true;
+            trayAtLogin = true;          # optional
+            systemFixes.enable = true;   # optional
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+NixOS builds `/etc` from your configuration, so the app does not install system fixes there. `systemFixes` does the same job. Its options are `kernelDriver`, `usbPower`, `bluetooth`, `quirks` (off by default, current libinput has them), `scrollSpeed`, and `emulate3Button`.
+
+To try the app without installing it, on NixOS or any distribution with Nix and flakes:
 
 ```bash
-nix profile install .#magic-trackpad
+nix run github:SHAHEII/magic-trackpad-linux
 ```
 
 ## From a checkout
@@ -63,9 +107,9 @@ sudo python3 -m magic_trackpad --root-helper install all
 ## First run
 
 1. Open **Magic Trackpad**.
-2. For Bluetooth, put the pad in pairing mode (hold the power button until the light blinks) and use **Pair and connect**. Choose **Legacy PIN 0000** if the original trackpad refuses to pair. A Lightning or USB-C cable does not need pairing.
-3. Set tap, scrolling, click method, and pointer speed, then **Apply**. The banner says **Could not apply** when the desktop did not take the change.
-4. Optional **System fixes** (administrator password) install the driver options, libinput quirks, udev autosuspend rules, and BlueZ `input.conf`. Each one has an explanation and **Undo all fixes** restores the previous files.
+2. For Bluetooth, put the pad in pairing mode (hold the power button until the light blinks) and use **Pair and connect**. Choose **PIN 0000** if the original trackpad refuses to pair. A Lightning or USB-C cable does not need pairing.
+3. Set tap, scrolling, click method, and pointer speed, then **Apply**. The app says **Could not apply** when the desktop did not take the change.
+4. Run **Diagnostics**. If it recommends a fix, install it from **System fixes** (administrator password). Files you already had are kept or backed up, and **Undo** puts them back.
 
 The tray icon shows a battery fill, a charging mark when the kernel reports it, and a disconnected state. The tooltip is the exact percentage and USB or Bluetooth. Its menu opens the app, shows that status, applies settings, and quits. **Start the tray at login** writes an XDG autostart entry so the process has your Plasma or Hyprland session. A systemd user unit is installed but not enabled; enable it only if your session environment is imported into systemd (`systemctl --user enable --now magic-trackpad.service`).
 

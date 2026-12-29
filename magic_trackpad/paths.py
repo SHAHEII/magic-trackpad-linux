@@ -38,6 +38,7 @@ class SystemPaths:
     etc: Path = Path("/etc")
     var: Path = Path("/var")
     sysfs: Path = Path("/sys")
+    usr: Path = Path("/usr")
 
     @property
     def modprobe(self) -> Path:
@@ -60,6 +61,22 @@ class SystemPaths:
         return self.var / "lib" / "magic-trackpad"
 
     @property
+    def system_quirks_dir(self) -> Path:
+        return self.usr / "share" / "libinput"
+
+    @property
+    def modprobe_file_backup(self) -> Path:
+        return self.state_dir / "hid_magicmouse.conf.bak"
+
+    @property
+    def udev_backup(self) -> Path:
+        return self.state_dir / "99-magic-trackpad.rules.bak"
+
+    @property
+    def quirks_backup(self) -> Path:
+        return self.state_dir / "local-overrides.quirks.bak"
+
+    @property
     def input_conf_backup(self) -> Path:
         return self.state_dir / "input.conf.bak"
 
@@ -72,4 +89,4 @@ class SystemPaths:
         return config_home() / "kcminputrc"
 
     def under(self, root: Path) -> SystemPaths:
-        return SystemPaths(etc=root / "etc", var=root / "var", sysfs=root / "sys")
+        return SystemPaths(etc=root / "etc", var=root / "var", sysfs=root / "sys", usr=root / "usr")

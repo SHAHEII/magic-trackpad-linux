@@ -12,3 +12,4 @@ pkg/
 src/
 .mypy_cache/
 .venv/
+result

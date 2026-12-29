@@ -26,6 +26,9 @@ X-GNOME-Autostart-enabled=true
 
 def launch_command() -> str:
     exe = shutil.which("magic-trackpad")
+    if exe and exe.startswith("/nix/store/"):
+        # A store path is garbage collected after an upgrade. Look it up at login.
+        return "magic-trackpad --tray"
     if exe and Path(exe).name == "magic-trackpad":
         return f"{exe} --tray"
     return f"{sys.executable} -m magic_trackpad --tray"

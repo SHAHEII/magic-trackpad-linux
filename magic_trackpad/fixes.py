@@ -11,7 +11,9 @@ These are the concrete workarounds, not just a settings form:
 
 from __future__ import annotations
 
-from magic_trackpad.ids import MARKER
+import re
+
+from magic_trackpad.ids import MARKER, PRODUCT_USBC
 from magic_trackpad.model import KernelSettings
 
 QUIRKS_TEXT = f"""# {MARKER}
@@ -74,6 +76,8 @@ AttrPalmSizeThreshold=900
 AttrThumbSizeThreshold=700
 """
 
+QUIRKS_END = f"# {MARKER}-end\n"
+
 UDEV_TEXT = f"""# {MARKER}
 # Lightning (05ac:0265) and USB-C (05ac:0324) drop out of a gesture when USB
 # autosuspend suspends the interface. power/control=on keeps the interface
@@ -109,7 +113,8 @@ FIX_EXPLANATIONS = {
         "like a jumpy or mis-aimed click, so the recommended value is off. "
         "The parameters are world-readable and root-writable; a sysfs write applies "
         "immediately, and the conf file applies the next time the module loads. "
-        "Undo deletes the conf file and restores the previous sysfs values."
+        "Undo removes the conf file, puts back one you had before, and restores the "
+        "previous sysfs values."
     ),
     "quirks": (
         "Writes /etc/libinput/local-overrides.quirks. Palm rejection uses the same "
@@ -117,14 +122,16 @@ FIX_EXPLANATIONS = {
         "pad's firmware already drops most false touches; libinput's generic "
         "thresholds steal real contacts and the cursor jumps. The 2024 USB-C model "
         "also needs AttrPressureRange=3:0 or touches are dropped. Reconnect the "
-        "trackpad afterwards. Undo deletes the file only if this app wrote it."
+        "trackpad afterwards. Current libinput releases already ship these values, so check "
+        "Diagnostics first. Your own sections in the file are kept, and undo removes only "
+        "the ones this app added."
     ),
     "udev": (
         "Writes /etc/udev/rules.d/99-magic-trackpad.rules. USB autosuspend on the "
         "Lightning and USB-C models suspends the device mid-gesture; the rules set "
         "power/control=on. They also set ID_INPUT_TOUCHPAD for kernels that exposed "
         "the pad as a plain mouse, which makes the desktop ignore touchpad settings. "
-        "Undo deletes the file and reloads udev."
+        "Undo deletes the file, puts back one you had before, and reloads udev."
     ),
     "bluetooth": (
         "Merges three keys into /etc/bluetooth/input.conf and keeps a backup for undo. "
@@ -225,6 +232,45 @@ def merge_input_conf(text: str) -> str:
     if not rendered.endswith("\n"):
         rendered += "\n"
     return rendered
+
+
+def split_quirks(text: str) -> tuple[bool, str]:
+    """Return whether our block was found, and the rest of the file.
+
+    libinput reads a single local-overrides.quirks, so our sections share the
+    file with whatever the user wrote. Version 1.0 had no end marker; its text
+    is matched exactly.
+    """
+    start = text.find(QUIRKS_TEXT)
+    if start < 0:
+        return False, text
+    end = start + len(QUIRKS_TEXT)
+    if text[end:].startswith(QUIRKS_END):
+        end += len(QUIRKS_END)
+    rest = (text[:start] + text[end:]).strip("\n")
+    return True, rest + "\n" if rest else ""
+
+
+def merge_quirks(text: str) -> str:
+    """Put our sections first. libinput lets later sections win, so the user's do."""
+    _found, rest = split_quirks(text)
+    rest = rest.strip("\n")
+    return QUIRKS_TEXT + QUIRKS_END + (f"\n{rest}\n" if rest else "")
+
+
+def quirks_cover(text: str, product: int) -> bool:
+    """True when a quirks file has a usable section for this product id."""
+    for section in re.split(r"(?m)^(?=\[)", text):
+        if not re.search(rf"(?mi)^MatchProduct=.*0x{product:04x}\b", section):
+            continue
+        if product != PRODUCT_USBC or re.search(r"(?m)^AttrPressureRange=", section):
+            return True
+    return False
+
+
+def bluetooth_ready(text: str) -> bool:
+    compact = text.replace(" ", "")
+    return all(f"{key}={value}" in compact for key, value in BLUETOOTH_KEYS.items())
 
 
 def is_managed(text: str) -> bool:

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-version="1.0.1-1"
+version="1.1.0-1"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
@@ -41,9 +41,13 @@ cp "$root/LICENSE" "$stage/usr/share/doc/magic-trackpad/copyright"
 cat >"$stage/usr/share/doc/magic-trackpad/changelog" <<EOF
 magic-trackpad (${version}) unstable; urgency=medium
 
-  * Package only the files the build needs so makepkg can run from packaging/arch.
+  * New interface with a colour of your choice, and a NixOS module.
+  * Keep Hyprland settings when applying without the trackpad connected.
+  * Keep and restore configuration files the user already had.
+  * Depend on python3-pyside6.qtnetwork, without which the app did not start.
+  * Fix false driver and libinput failures in Diagnostics.
 
- -- SHAHEII <shaheii@users.noreply.github.com>  Mon, 14 Dec 2026 16:00:00 +0000
+ -- SHAHEII <shaheii@users.noreply.github.com>  Tue, 29 Dec 2026 12:00:00 +0000
 EOF
 gzip -n9 "$stage/usr/share/doc/magic-trackpad/changelog"
 

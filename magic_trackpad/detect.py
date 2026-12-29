@@ -41,11 +41,15 @@ def _parse_id(text: str) -> int:
 
 
 def _driver_name(start: Path) -> str:
-    current = start
+    # /sys/class/input/eventN/device is a symlink. Its lexical parents are not
+    # the parents of the real device, so resolve it before walking up.
+    current = start.resolve()
     for _ in range(8):
         link = current / "driver"
         if link.is_symlink():
             return Path(os.readlink(link)).name
+        if "HID_ID=" in read_text(current / "uevent"):
+            return ""  # An unbound HID device; its USB parent has another driver.
         parent = current.parent
         if parent == current:
             break
@@ -54,7 +58,7 @@ def _driver_name(start: Path) -> str:
 
 
 def _hid_device(start: Path) -> str:
-    current = start
+    current = start.resolve()
     for _ in range(8):
         uevent = current / "uevent"
         if uevent.is_file() and "HID_ID=" in read_text(uevent):

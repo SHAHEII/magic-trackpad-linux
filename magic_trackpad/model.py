@@ -3,11 +3,23 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 
 
 def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
+
+
+DEFAULT_ACCENT = "#a855f7"
+
+
+def normalize_accent(value) -> str:
+    """Return #rrggbb, or the default when the value is not a colour."""
+    text = str(value).strip().lower()
+    if re.fullmatch(r"#?[0-9a-f]{6}", text):
+        return "#" + text.lstrip("#")
+    return DEFAULT_ACCENT
 
 
 @dataclass
@@ -70,6 +82,7 @@ class AppSettings:
     start_at_login: bool = False
     reapply_on_connect: bool = True
     pairing_mode: str = "automatic"  # automatic | legacy | justworks
+    accent_color: str = DEFAULT_ACCENT
 
     def sanitized(self) -> AppSettings:
         mode = (
@@ -86,6 +99,7 @@ class AppSettings:
             start_at_login=bool(self.start_at_login),
             reapply_on_connect=bool(self.reapply_on_connect),
             pairing_mode=mode,
+            accent_color=normalize_accent(self.accent_color),
         )
 
     def to_dict(self) -> dict:
@@ -110,5 +124,6 @@ class AppSettings:
             start_at_login=data.get("start_at_login", False),
             reapply_on_connect=data.get("reapply_on_connect", True),
             pairing_mode=data.get("pairing_mode", "automatic"),
+            accent_color=data.get("accent_color", DEFAULT_ACCENT),
         )
         return settings.sanitized()
