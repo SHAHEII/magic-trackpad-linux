@@ -4,12 +4,12 @@
 # leftover src/, pkg/, or package file cannot bring the copy bug back.
 set -euo pipefail
 
-if [[ ! -f /src/pyproject.toml ]]; then
+if [[ ! -f /src/Cargo.toml ]]; then
   echo "expected the repository at /src" >&2
   exit 1
 fi
 
-pacman -Syu --noconfirm --needed archlinux-keyring python python-build python-installer python-setuptools python-wheel sudo
+pacman -Syu --noconfirm --needed archlinux-keyring cargo fontconfig sudo
 useradd -m builder
 echo "builder ALL=(ALL) NOPASSWD: ALL" >/etc/sudoers.d/builder
 chmod 440 /etc/sudoers.d/builder
@@ -20,9 +20,9 @@ su builder -s /bin/bash -c 'cd /src && makepkg -f --noconfirm --nodeps && makepk
 
 su builder -s /bin/bash <<'EOF'
 set -euo pipefail
-ls /src/packaging/arch/magic-trackpad-1.1.0-1-any.pkg.tar.*
-ls /src/magic-trackpad-1.1.0-1-any.pkg.tar.*
-archive=$(echo /src/packaging/arch/magic-trackpad-1.1.0-1-any.pkg.tar.*)
+ls /src/packaging/arch/magic-trackpad-2.0.0-1-x86_64.pkg.tar.*
+ls /src/magic-trackpad-2.0.0-1-x86_64.pkg.tar.*
+archive=$(echo /src/packaging/arch/magic-trackpad-2.0.0-1-x86_64.pkg.tar.*)
 if tar -tf "$archive" | grep -E 'packaging/arch/(src|pkg)/'; then
   echo "built package contains makepkg leftovers" >&2
   exit 1

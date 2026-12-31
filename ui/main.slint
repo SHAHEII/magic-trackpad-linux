@@ -1,0 +1,920 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import {
+    BatteryRing, Button, Card, Choice, ColorField, Dialog, Focus, Hint, Label, Line, LinkButton,
+    LogView, NavButton, Pill, PillData, Pills, Row, ScrollPage, Section, Segmented, Swatch, Switch,
+    Theme, ValueSlider,
+} from "widgets.slint";
+
+export { Theme }
+
+export struct DeviceData {
+    title: string,
+    known: bool,
+    percent: int,
+    low: bool,
+    caption: string,
+    arc: string,
+    pills: [PillData],
+}
+
+export struct FixData {
+    title: string,
+    summary: string,
+    explanation: string,
+    installed: bool,
+    open: bool,
+}
+
+export struct CheckData {
+    title: string,
+    detail: string,
+    pill: PillData,
+}
+
+export struct SwatchData {
+    name: string,
+    hex: string,
+    color: color,
+}
+
+export struct TouchForm {
+    tap: bool,
+    natural: bool,
+    two-finger: bool,
+    click: string,
+    drag: bool,
+    drag-lock: bool,
+    typing: bool,
+    speed: float,
+    profile: string,
+    scroll: float,
+}
+
+export struct PrefsForm {
+    reapply: bool,
+    login: bool,
+    close-to-tray: bool,
+    notify: bool,
+    threshold: float,
+}
+
+export struct KernelForm {
+    speed: float,
+    acceleration: bool,
+    third-button: bool,
+    wheel: bool,
+    restart-bluetooth: bool,
+}
+
+// Everything the pages show and everything they ask for. Rust fills it in.
+export global App {
+    in property <string> version;
+    in property <image> logo;
+    in property <string> session;
+    in-out property <int> page;
+    callback page-shown(int);
+
+    // Status
+    in property <[DeviceData]> devices;
+    in property <string> note;
+    in property <string> tray-hint;
+    in-out property <PrefsForm> prefs;
+    callback prefs-edited;
+    callback login-toggled;
+
+    // Bluetooth
+    in-out property <string> pairing-mode;
+    in property <[string]> bluetooth;
+    in property <int> selected: -1;
+    in property <string> log;
+    in property <bool> scanning;
+    in property <bool> pairing;
+    callback select(int);
+    callback scan;
+    callback pair;
+
+    // Touchpad
+    in-out property <TouchForm> touch;
+    in property <string> backend-hint;
+    in property <string> banner;
+    in property <string> banner-tone;
+    callback touch-edited;
+    callback defaults;
+    callback apply;
+    pure callback decimals(value: float, places: int, sign: bool) -> string;
+
+    // System fixes
+    in property <bool> nixos;
+    in property <[FixData]> fixes;
+    in-out property <KernelForm> kernel;
+    in property <string> fix-result;
+    in property <string> fix-tone;
+    in property <bool> fix-busy;
+    in property <bool> any-installed;
+    callback kernel-edited;
+    callback toggle-details(int);
+    callback toggle-fix(int);
+    callback install-all;
+    callback undo-all;
+
+    // Diagnostics
+    in property <[CheckData]> checks;
+    in property <string> report;
+    in property <bool> checking;
+    callback run-checks;
+
+    // Appearance
+    in property <[SwatchData]> swatches;
+    in property <string> accent;
+    in-out property <string> accent-text;
+    callback set-accent(string);
+    callback accent-typed;
+    // Colour picker: hue in degrees, saturation and value 0 to 1.
+    in-out property <float> hue;
+    in-out property <float> saturation;
+    in-out property <float> brightness;
+    callback open-picker;
+    callback picker-moved;
+    callback close-picker(bool);
+
+    // "", "undo", "pair" or "colour"
+    in property <string> dialog;
+    callback answer(bool);
+}
+
+component Tone inherits Label {
+    in property <string> tone;
+    font-size: root.tone == "" ? 13px : 14px;
+    color: root.tone == "ok" ? Theme.ok : root.tone == "bad" ? Theme.bad : Theme.muted;
+}
+
+component StatusPage inherits ScrollPage {
+    title: "Status";
+    subtitle: "Your trackpad, its battery, and how the app runs.";
+    if App.devices.length == 0: Card {
+        Label {
+            text: "No trackpad found";
+            font-size: 20px;
+            font-weight: 600;
+        }
+        Label {
+            text: "Plug it in with a cable, or pair it on the Bluetooth page.";
+            color: Theme.muted;
+        }
+    }
+    for device in App.devices: Card {
+        HorizontalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 22px;
+            BatteryRing {
+                known: device.known;
+                percent: device.percent;
+                low: device.low;
+                caption: device.caption;
+                arc: device.arc;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                Label {
+                    text: device.title;
+                    font-size: 20px;
+                    font-weight: 600;
+                }
+                Pills {
+                    model: device.pills;
+                }
+            }
+        }
+    }
+    if App.note != "": Tone {
+        text: App.note;
+        tone: "bad";
+    }
+    Card {
+        title: "App";
+        Row {
+            title: "Reapply on connect";
+            detail: "Restore your touchpad settings when the trackpad connects.";
+            Switch {
+                label: "Reapply on connect";
+                detail: "Restore your touchpad settings when the trackpad connects.";
+                checked <=> App.prefs.reapply;
+                toggled => { App.prefs-edited(); }
+            }
+        }
+        Line { }
+        Row {
+            title: "Start at login";
+            detail: "Run in the tray after you sign in.";
+            Switch {
+                label: "Start at login";
+                detail: "Run in the tray after you sign in.";
+                checked <=> App.prefs.login;
+                toggled => { App.login-toggled(); }
+            }
+        }
+        Line { }
+        Row {
+            title: "Close to tray";
+            detail: "Keep running when you close the window.";
+            Switch {
+                label: "Close to tray";
+                detail: "Keep running when you close the window.";
+                checked <=> App.prefs.close-to-tray;
+                toggled => { App.prefs-edited(); }
+            }
+        }
+    }
+    Card {
+        title: "Battery";
+        Row {
+            title: "Low battery warning";
+            detail: "Show a notification once.";
+            Switch {
+                label: "Low battery warning";
+                detail: "Show a notification once.";
+                checked <=> App.prefs.notify;
+                toggled => { App.prefs-edited(); }
+            }
+        }
+        Line { }
+        Row {
+            title: "Warn below";
+            ValueSlider {
+                label: "Warn below";
+                minimum: 1;
+                maximum: 50;
+                value <=> App.prefs.threshold;
+                readout: round(self.value) + "%";
+                edited => { App.prefs-edited(); }
+            }
+        }
+    }
+    if App.tray-hint != "": Hint {
+        text: App.tray-hint;
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component BluetoothPage inherits ScrollPage {
+    title: "Bluetooth";
+    subtitle: "Turn the trackpad on and hold its power button until the light blinks, then scan. A trackpad on a cable does not need pairing.";
+    Card {
+        Row {
+            title: "Pairing method";
+            detail: "Automatic suits most trackpads. Use PIN 0000 if Magic Trackpad 1 refuses to pair.";
+            Segmented {
+                label: "Pairing method";
+                options: [
+                    { text: "Automatic", value: "automatic" },
+                    { text: "PIN 0000", value: "legacy" },
+                    { text: "No PIN", value: "justworks" },
+                ];
+                value <=> App.pairing-mode;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Button {
+            text: App.scanning ? "Stop scan" : "Scan";
+            primary: true;
+            clicked => { App.scan(); }
+        }
+        Button {
+            text: "Pair and connect";
+            enabled: !App.pairing;
+            clicked => { App.pair(); }
+        }
+    }
+    list := Rectangle {
+        min-height: 180px;
+        vertical-stretch: 1;
+        background: Theme.window;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: scope.has-focus ? Theme.bright : Theme.border;
+        accessible-role: AccessibleRole.list;
+        accessible-label: "Bluetooth devices";
+        accessible-item-count: App.bluetooth.length;
+        scope := FocusScope {
+            changed has-focus => {
+                if (self.has-focus) {
+                    Focus.show(list.absolute-position.y, list.height);
+                }
+            }
+            key-pressed(event) => {
+                if (event.text == Key.UpArrow && App.selected > 0) {
+                    App.select(App.selected - 1);
+                } else if (event.text == Key.DownArrow && App.selected < App.bluetooth.length - 1) {
+                    App.select(App.selected + 1);
+                } else {
+                    return reject;
+                }
+                devices.content-y = clamp(devices.content-y,
+                    devices.height - (App.selected + 1) * 38px, -App.selected * 38px);
+                return accept;
+            }
+            devices := Flickable {
+                x: 9px;
+                y: 7px;
+                width: parent.width - 18px;
+                height: parent.height - 14px;
+                interactive: false;
+                content-height: App.bluetooth.length * 38px;
+                for text[index] in App.bluetooth: item := Rectangle {
+                    y: index * 38px;
+                    height: 38px;
+                    border-radius: 7px;
+                    background: index == App.selected ? Theme.soft
+                        : touch.has-hover ? Theme.raised : transparent;
+                    accessible-role: list-item;
+                    accessible-label: text;
+                    accessible-item-index: index;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == App.selected;
+                    accessible-action-default => { App.select(index); }
+                    Label {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: 100%;
+                        text: text;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    touch := TouchArea {
+                        clicked => {
+                            scope.focus();
+                            App.select(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Section { text: "Activity"; }
+    LogView {
+        label: "Bluetooth activity";
+        text: App.log;
+        height: 110px;
+    }
+}
+
+component TouchpadPage {
+    VerticalLayout {
+        ScrollPage {
+            vertical-stretch: 1;
+            title: "Touchpad";
+            subtitle: "Changes take effect when you press Apply.";
+            Card {
+                title: "Pointer";
+                Row {
+                    title: "Speed";
+                    ValueSlider {
+                        label: "Pointer speed";
+                        minimum: -1;
+                        maximum: 1;
+                        step: 0.01;
+                        value <=> App.touch.speed;
+                        readout: App.decimals(self.value, 2, true);
+                        edited => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Acceleration";
+                    detail: "Adaptive speeds up with faster movement. Flat stays constant.";
+                    Segmented {
+                        label: "Acceleration";
+                        options: [{ text: "Adaptive", value: "adaptive" }, { text: "Flat", value: "flat" }];
+                        value <=> App.touch.profile;
+                        changed-by-user => { App.touch-edited(); }
+                    }
+                }
+            }
+            Card {
+                title: "Scrolling";
+                Row {
+                    title: "Speed";
+                    ValueSlider {
+                        label: "Scroll speed";
+                        minimum: 0.1;
+                        maximum: 5;
+                        step: 0.05;
+                        value <=> App.touch.scroll;
+                        readout: App.decimals(self.value, 2, false) + "×";
+                        edited => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Natural scrolling";
+                    detail: "Content follows your fingers.";
+                    Switch {
+                        label: "Natural scrolling";
+                        checked <=> App.touch.natural;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Two-finger scrolling";
+                    detail: "When off, scroll along the edge instead.";
+                    Switch {
+                        label: "Two-finger scrolling";
+                        detail: "When off, scroll along the edge instead.";
+                        checked <=> App.touch.two-finger;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+            }
+            Card {
+                title: "Clicking";
+                Row {
+                    title: "Tap to click";
+                    Switch {
+                        label: "Tap to click";
+                        checked <=> App.touch.tap;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Right click";
+                    detail: "By fingers: press with two fingers. By area: press the bottom right corner.";
+                    Segmented {
+                        label: "Right click";
+                        detail: "By fingers: press with two fingers. By area: press the bottom right corner.";
+                        options: [{ text: "By fingers", value: "clickfinger" }, { text: "By area", value: "areas" }];
+                        value <=> App.touch.click;
+                        changed-by-user => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Tap and drag";
+                    detail: "Tap, then hold and move to drag.";
+                    Switch {
+                        label: "Tap and drag";
+                        checked <=> App.touch.drag;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Drag lock";
+                    detail: "Lift your finger briefly without dropping.";
+                    Switch {
+                        label: "Drag lock";
+                        checked <=> App.touch.drag-lock;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+                Line { }
+                Row {
+                    title: "Ignore while typing";
+                    detail: "Avoids accidental touches.";
+                    Switch {
+                        label: "Ignore while typing";
+                        checked <=> App.touch.typing;
+                        toggled => { App.touch-edited(); }
+                    }
+                }
+            }
+            Hint { text: App.backend-hint; }
+            Rectangle { vertical-stretch: 1; }
+        }
+        Rectangle {
+            background: Theme.sidebar;
+            vertical-stretch: 0;
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                Tone {
+                    text: App.banner;
+                    tone: App.banner-tone;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Defaults";
+                        clicked => { App.defaults(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Apply";
+                        primary: true;
+                        clicked => { App.apply(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component KernelSwitch inherits Row {
+    in-out property <bool> checked;
+    Switch {
+        label: root.title;
+        checked <=> root.checked;
+        toggled => { App.kernel-edited(); }
+    }
+}
+
+component FixesPage inherits ScrollPage {
+    title: "System fixes";
+    subtitle: "Optional. Run Diagnostics first and install only what it recommends. Each fix asks for your administrator password and can be undone.";
+    if App.nixos: Card {
+        title: "NixOS";
+        Label {
+            text: "NixOS manages these files, so set them in your configuration instead:\nprograms.magic-trackpad.systemFixes.enable = true;";
+        }
+    }
+    if App.fix-result != "": Tone {
+        text: App.fix-result;
+        tone: App.fix-tone;
+    }
+    for fix[index] in App.fixes: Card {
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                spacing: 4px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Label {
+                        text: fix.title;
+                        font-weight: 600;
+                        wrap: no-wrap;
+                        vertical-alignment: center;
+                    }
+                    Pill {
+                        data: {
+                            text: fix.installed ? "Installed" : "Not installed",
+                            tone: fix.installed ? "ok" : "plain",
+                        };
+                    }
+                }
+                Hint { text: fix.summary; }
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: fix.open ? "Hide details" : "Show details";
+                        label: "Show details for " + fix.title;
+                        expanded: fix.open;
+                        clicked => { App.toggle-details(index); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                Button {
+                    text: fix.installed ? "Undo" : "Install";
+                    label: (fix.installed ? "Undo " : "Install ") + fix.title;
+                    enabled: !App.fix-busy && !App.nixos;
+                    clicked => { App.toggle-fix(index); }
+                }
+            }
+        }
+        if fix.open: VerticalLayout {
+            padding-top: 4px;
+            spacing: 12px;
+            Hint { text: fix.explanation; }
+            if index == 0: Row {
+                title: "Scroll speed (scroll_speed)";
+                ValueSlider {
+                    label: "Scroll speed (scroll_speed)";
+                    minimum: 0;
+                    maximum: 63;
+                    value <=> App.kernel.speed;
+                    readout: round(self.value);
+                    edited => { App.kernel-edited(); }
+                }
+            }
+            if index == 0: KernelSwitch {
+                title: "Scroll acceleration (scroll_acceleration)";
+                checked <=> App.kernel.acceleration;
+            }
+            if index == 0: KernelSwitch {
+                title: "3-button emulation (emulate_3button)";
+                checked <=> App.kernel.third-button;
+            }
+            if index == 0: KernelSwitch {
+                title: "Scroll wheel emulation (emulate_scroll_wheel)";
+                checked <=> App.kernel.wheel;
+            }
+            if index == 3: KernelSwitch {
+                title: "Restart Bluetooth after installing";
+                detail: "Needed before it takes effect. Other devices disconnect briefly.";
+                checked <=> App.kernel.restart-bluetooth;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Button {
+            text: "Install all";
+            enabled: !App.fix-busy && !App.nixos;
+            clicked => { App.install-all(); }
+        }
+        Button {
+            text: "Undo all";
+            enabled: !App.fix-busy && !App.nixos && App.any-installed;
+            clicked => { App.undo-all(); }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component DiagnosticsPage inherits ScrollPage {
+    title: "Diagnostics";
+    subtitle: "Checks the driver, desktop, and Bluetooth setup. Nothing is changed.";
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Button {
+            text: "Run diagnostics";
+            primary: true;
+            enabled: !App.checking;
+            clicked => { App.run-checks(); }
+        }
+        Button {
+            text: "Copy report";
+            enabled: App.report != "";
+            clicked => {
+                clipboard.select-all();
+                clipboard.copy();
+            }
+        }
+        // The clipboard is only reachable through a text field.
+        Rectangle {
+            width: 0px;
+            clip: true;
+            clipboard := TextInput {
+                visible: false;
+                enabled: false;
+                text: App.report;
+                single-line: false;
+            }
+        }
+    }
+    if App.checks.length > 0: Card {
+        for check[index] in App.checks: VerticalLayout {
+            spacing: 12px;
+            if index > 0: Line { }
+            Row {
+                title: check.title;
+                detail: check.detail;
+                Pill { data: check.pill; }
+            }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component AppearancePage inherits ScrollPage {
+    title: "Appearance";
+    subtitle: "Pick any colour. The window, icons, and tray follow it.";
+    Card {
+        title: "App colour";
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for swatch in App.swatches: Swatch {
+                name: swatch.name;
+                color: swatch.color;
+                checked: swatch.hex == App.accent;
+                clicked => { App.set-accent(swatch.hex); }
+            }
+        }
+        Line { }
+        Row {
+            title: "Custom colour";
+            detail: "Type a hex code or open the colour picker.";
+            HorizontalLayout {
+                spacing: 10px;
+                ColorField {
+                    text <=> App.accent-text;
+                    done => { App.accent-typed(); }
+                }
+                Button {
+                    text: "Choose…";
+                    clicked => { App.open-picker(); }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Reset to purple";
+            clicked => { App.set-accent("#a855f7"); }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+    Hint { text: "Magic Trackpad " + App.version; }
+}
+
+component Picker inherits Dialog {
+    title: "App colour";
+    dismissed => { App.close-picker(false); }
+    field := Rectangle {
+        height: 200px;
+        border-radius: 9px;
+        clip: true;
+        accessible-role: slider;
+        accessible-label: "Saturation and brightness";
+        accessible-value: App.accent-text;
+        Rectangle { background: hsv(App.hue * 1deg, 1, 1); }
+        Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+        Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
+        Rectangle {
+            x: App.saturation * parent.width - 8px;
+            y: (1 - App.brightness) * parent.height - 8px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            border-width: 2px;
+            border-color: App.brightness > 0.6 && App.saturation < 0.5 ? #000000 : #ffffff;
+        }
+        TouchArea {
+            function drag() {
+                App.saturation = clamp(self.mouse-x / self.width, 0, 1);
+                App.brightness = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                App.picker-moved();
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.drag(); }
+            }
+            moved => { self.drag(); }
+        }
+    }
+    Rectangle {
+        height: 18px;
+        border-radius: 9px;
+        clip: true;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+        accessible-role: slider;
+        accessible-label: "Hue";
+        accessible-value: round(App.hue);
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 360;
+        Rectangle {
+            x: App.hue / 360 * (parent.width - 18px);
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            border-width: 3px;
+            border-color: #ffffff;
+        }
+        TouchArea {
+            function drag() {
+                App.hue = clamp((self.mouse-x - 9px) / (self.width - 18px), 0, 1) * 360;
+                App.picker-moved();
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.drag(); }
+            }
+            moved => { self.drag(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Label {
+            text: App.accent-text;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        Button {
+            text: "Cancel";
+            clicked => { App.close-picker(false); }
+        }
+        Button {
+            text: "Use colour";
+            primary: true;
+            clicked => { App.close-picker(true); }
+        }
+    }
+}
+
+component Question inherits Dialog {
+    in property <string> text;
+    title: "Magic Trackpad";
+    dismissed => { App.answer(false); }
+    Label { text: root.text; }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        Button {
+            text: "No";
+            clicked => { App.answer(false); }
+        }
+        Button {
+            text: "Yes";
+            primary: true;
+            clicked => { App.answer(true); }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Magic Trackpad";
+    icon: App.logo;
+    background: Theme.window;
+    default-font-size: 14px;
+    preferred-width: 1000px;
+    preferred-height: 720px;
+    min-width: 820px;
+    min-height: 560px;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 212px;
+            background: Theme.sidebar;
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.border;
+            }
+            VerticalLayout {
+                padding: 14px;
+                padding-top: 20px;
+                padding-bottom: 18px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 18px;
+                    Image {
+                        source: App.logo;
+                        width: 30px;
+                        height: 30px;
+                    }
+                    Label {
+                        text: "Magic Trackpad";
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                for page[index] in [
+                    { title: "Status", icon: "M5 4 H15 A2.5 2.5 0 0 1 17.5 6.5 V13.5 A2.5 2.5 0 0 1 15 16 H5 A2.5 2.5 0 0 1 2.5 13.5 V6.5 A2.5 2.5 0 0 1 5 4 Z M8 13 H12", fill: "" },
+                    { title: "Bluetooth", icon: "M5.5 6.5 L14 13.5 L10 17 V3 L14 6.5 L5.5 13.5", fill: "" },
+                    { title: "Touchpad", icon: "M3 5 H11 M15 5 H17 M11 5 A2 2 0 1 1 15 5 A2 2 0 1 1 11 5 M3 10 H5 M9 10 H17 M5 10 A2 2 0 1 1 9 10 A2 2 0 1 1 5 10 M3 15 H9 M13 15 H17 M9 15 A2 2 0 1 1 13 15 A2 2 0 1 1 9 15", fill: "" },
+                    { title: "System fixes", icon: "M10 2.5 L16 5 V10 L13.5 14.5 L10 17.5 L6.5 14.5 L4 10 V5 Z M7.3 9.8 L9.3 11.8 L12.8 7.8", fill: "" },
+                    { title: "Diagnostics", icon: "M2 10 H6 L8.5 4 L11.5 16 L14 10 H18", fill: "" },
+                    { title: "Appearance", icon: "M10 3 A7 7 0 1 1 10 17 A7 7 0 1 1 10 3 Z", fill: "M10 3 A7 7 0 0 0 10 17 Z" },
+                ]: NavButton {
+                    text: page.title;
+                    icon: page.icon;
+                    icon-fill: page.fill;
+                    checked: index == App.page;
+                    clicked => {
+                        App.page = index;
+                        App.page-shown(index);
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Hint { text: App.session; }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if App.page == 0: StatusPage { width: 100%; height: 100%; }
+            if App.page == 1: BluetoothPage { width: 100%; height: 100%; }
+            if App.page == 2: TouchpadPage { width: 100%; height: 100%; }
+            if App.page == 3: FixesPage { width: 100%; height: 100%; }
+            if App.page == 4: DiagnosticsPage { width: 100%; height: 100%; }
+            if App.page == 5: AppearancePage { width: 100%; height: 100%; }
+        }
+    }
+    if App.dialog == "colour": Picker { width: 100%; height: 100%; }
+    if App.dialog == "undo": Question {
+        width: 100%;
+        height: 100%;
+        text: "Remove the managed modprobe file, libinput quirks, udev rules, and restore input.conf?";
+    }
+    if App.dialog == "pair": Question {
+        width: 100%;
+        height: 100%;
+        text: "This does not look like a Magic Trackpad. Pair it anyway?";
+    }
+}

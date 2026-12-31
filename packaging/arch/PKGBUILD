@@ -2,28 +2,32 @@
 # Build from the repo root (`makepkg -p` is not required; a root PKGBUILD
 # symlink points here) or from this directory (`makepkg`).
 pkgname=magic-trackpad
-pkgver=1.1.0
+pkgver=2.0.0
 pkgrel=1
 pkgdesc="Set up and configure an Apple Magic Trackpad on Linux"
-arch=('any')
+arch=('x86_64' 'aarch64')
 url="https://github.com/SHAHEII/magic-trackpad-linux"
 license=('GPL-3.0-or-later')
 depends=(
-  'python'
-  'pyside6'
+  'glibc'
+  'gcc-libs'
   'bluez'
   'polkit'
-  'xorg-xinput'
-  'libinput'
-  'glib2'
   'systemd'
+  'glib2'
+  'libinput'
+  'xorg-xinput'
+  'fontconfig'
+  'wayland'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'libx11'
+  'libxcursor'
+  'libxi'
 )
-makedepends=(
-  'python-build'
-  'python-installer'
-  'python-setuptools'
-  'python-wheel'
-)
+makedepends=('cargo')
+# The release profile already strips the program.
+options=('!debug')
 source=()
 sha256sums=()
 
@@ -35,11 +39,11 @@ _magic_trackpad_root() {
   fi
   for candidate in "${startdir:-}" "$(pwd)" "$here"; do
     [[ -z "$candidate" ]] && continue
-    if [[ -f "$candidate/pyproject.toml" && -d "$candidate/magic_trackpad" ]]; then
+    if [[ -f "$candidate/Cargo.toml" && -d "$candidate/app" ]]; then
       (cd "$candidate" && pwd)
       return 0
     fi
-    if [[ -f "$candidate/../../pyproject.toml" && -d "$candidate/../../magic_trackpad" ]]; then
+    if [[ -f "$candidate/../../Cargo.toml" && -d "$candidate/../../app" ]]; then
       (cd "$candidate/../.." && pwd)
       return 0
     fi
@@ -52,18 +56,19 @@ prepare() {
   local root
   root="$(_magic_trackpad_root)"
   # $srcdir is packaging/arch/src when makepkg is run from packaging/arch.
-  # Copy only the build inputs so that directory is not copied into itself,
-  # and so a second run does not pick up src/, pkg/, or *.pkg.tar.*.
+  # Copy only the build inputs so that directory is not copied into itself.
   bash "$root/packaging/copy-source.sh" "$root" "$srcdir/magic-trackpad"
+  cd "$srcdir/magic-trackpad"
+  cargo fetch --locked
 }
 
 build() {
   cd "$srcdir/magic-trackpad"
-  python -m build --wheel --no-isolation
+  CARGO_TARGET_DIR=target cargo build --release --frozen
 }
 
 package() {
   cd "$srcdir/magic-trackpad"
-  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm755 target/release/magic-trackpad "$pkgdir/usr/bin/magic-trackpad"
   bash packaging/install-extra.sh "$pkgdir" /usr
 }

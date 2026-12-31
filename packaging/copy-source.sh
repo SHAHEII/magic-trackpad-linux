@@ -2,9 +2,8 @@
 # Copy the inputs a package build needs into DEST.
 #
 # makepkg's $srcdir is packaging/arch/src when the build is started from
-# packaging/arch, which is inside the packaging directory. Copying that
-# directory with cp -a tries to copy a directory into itself. This script
-# copies only the files the build reads, so leftover src/, pkg/, dist/, and
+# packaging/arch, which is inside the packaging directory. This script copies
+# only the files the build reads, so leftover src/, pkg/, dist/, target/, and
 # *.pkg.tar.* trees are never included.
 set -euo pipefail
 
@@ -22,16 +21,8 @@ if [[ "$dest" == "$src" ]]; then
   exit 1
 fi
 
-rm -rf "$dest"
-mkdir -p "$dest/magic_trackpad" "$dest/share" "$dest/packaging"
-
-cp -a "$src/pyproject.toml" "$src/README.md" "$src/LICENSE" "$dest/"
-tar -C "$src/magic_trackpad" \
-  --exclude='__pycache__' \
-  --exclude='*.pyc' \
-  -cf - . | tar -C "$dest/magic_trackpad" -xf -
-tar -C "$src/share" \
-  --exclude='__pycache__' \
-  -cf - . | tar -C "$dest/share" -xf -
-cp -a "$src/packaging/install-extra.sh" "$dest/packaging/install-extra.sh"
-chmod 755 "$dest/packaging/install-extra.sh"
+# Keep target/ so that a second build is quick.
+find "$dest" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+mkdir -p "$dest/packaging"
+cp -a "$src"/{Cargo.toml,Cargo.lock,build.rs,README.md,LICENSE,app,ui,share} "$dest/"
+install -m755 "$src/packaging/install-extra.sh" "$dest/packaging/install-extra.sh"

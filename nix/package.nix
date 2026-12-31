@@ -1,53 +1,54 @@
-{ lib, python3Packages, qt6, xinput, libinput, glib, systemd }:
+{ lib, rustPlatform, fontconfig, glib, libinput, libxkbcommon, systemd, wayland, xinput, libx11, libxcursor, libxi, libxcb
+, makeWrapper, patchelf, pkg-config }:
 
-python3Packages.buildPythonApplication {
+rustPlatform.buildRustPackage {
   pname = "magic-trackpad";
-  version = (lib.importTOML ../pyproject.toml).project.version;
-  pyproject = true;
+  version = (lib.importTOML ../Cargo.toml).package.version;
 
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      ../magic_trackpad
+      ../app
+      ../ui
       ../share
       ../tests
       ../packaging
-      ../pyproject.toml
+      ../Cargo.toml
+      ../Cargo.lock
+      ../build.rs
+      ../CHANGELOG.md
       ../README.md
       ../LICENSE
     ];
   };
 
-  build-system = [ python3Packages.setuptools ];
-  dependencies = [ python3Packages.pyside6 ];
-  nativeBuildInputs = [ qt6.wrapQtAppsHook ];
-  buildInputs = [ qt6.qtbase qt6.qtwayland ];
+  cargoLock.lockFile = ../Cargo.lock;
+  nativeBuildInputs = [ makeWrapper patchelf pkg-config ];
+  buildInputs = [ fontconfig ];
 
-  # One wrapper for both Python and Qt. polkit is left out on purpose: pkexec
-  # only works through the system's setuid copy.
-  dontWrapQtApps = true;
-  preFixup = ''
-    makeWrapperArgs+=(
-      "''${qtWrapperArgs[@]}"
-      --prefix PATH : ${lib.makeBinPath [ xinput libinput glib systemd ]}
-    )
+  # The tests find controls by name, which only debug builds include.
+  checkType = "debug";
+  preCheck = ''
+    export HOME="$TMPDIR"
   '';
 
   postInstall = ''
     bash packaging/install-extra.sh "" "$out"
 
     # The NixOS module installs the same text the app would write to /etc.
-    mkdir -p "$out/lib/udev/rules.d" "$out/share/magic-trackpad"
-    python -c 'from magic_trackpad.fixes import UDEV_TEXT; print(UDEV_TEXT, end="")' \
-      > "$out/lib/udev/rules.d/99-magic-trackpad.rules"
-    python -c 'from magic_trackpad.fixes import merge_quirks; print(merge_quirks(""), end="")' \
-      > "$out/share/magic-trackpad/local-overrides.quirks"
+    install -Dm644 share/fixes/99-magic-trackpad.rules -t "$out/lib/udev/rules.d"
+    install -Dm644 share/fixes/local-overrides.quirks -t "$out/share/magic-trackpad"
+    echo "# magic-trackpad-managed-end" >> "$out/share/magic-trackpad/local-overrides.quirks"
   '';
 
-  nativeCheckInputs = [ python3Packages.pytestCheckHook ];
-  preCheck = ''
-    export HOME="$TMPDIR" QT_QPA_PLATFORM=offscreen
-    export QT_PLUGIN_PATH="${qt6.qtbase}/${qt6.qtbase.qtPluginPrefix}"
+  # The window system libraries are opened at run time, so nothing links them.
+  # polkit is left out on purpose: pkexec only works through the setuid copy.
+  postFixup = ''
+    patchelf --add-rpath ${lib.makeLibraryPath [
+      fontconfig libxkbcommon wayland libx11 libxcursor libxi libxcb
+    ]} "$out/bin/magic-trackpad"
+    wrapProgram "$out/bin/magic-trackpad" \
+      --prefix PATH : ${lib.makeBinPath [ xinput libinput glib systemd ]}
   '';
 
   meta = {

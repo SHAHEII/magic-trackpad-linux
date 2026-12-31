@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0
+
+The app is rewritten in Rust. It looks and works the same, keeps your settings, and no longer needs Python or Qt.
+
+Changed
+
+- The tray uses far less memory, because the window is freed when it is closed.
+- Settings are applied, and diagnostics run, without freezing the window.
+- The tray icon appears when a bar with a tray starts after the app.
+
+Fixed
+
+- Scanning for Bluetooth devices stopped as soon as it started.
+- The pairing agent answered requests from any Bluetooth device while the app was running. It now answers only for the trackpad being paired, and only during pairing.
+- Diagnostics accepted a Bluetooth setting that was commented out.
+- One invalid value in the settings file could stop the app from starting.
+
 ## 1.1.0
 
 New

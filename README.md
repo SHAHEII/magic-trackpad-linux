@@ -25,18 +25,18 @@ The app takes its whole look from one colour. Pick a preset or any colour of you
 Ready-made Arch and Debian packages are on the [releases page](https://github.com/SHAHEII/magic-trackpad-linux/releases/latest).
 
 ```bash
-sudo pacman -U magic-trackpad-1.1.0-1-any.pkg.tar.zst   # Arch and CachyOS
-sudo apt install ./magic-trackpad_1.1.0-1_all.deb       # Debian 13
+sudo pacman -U magic-trackpad-2.0.0-1-x86_64.pkg.tar.zst   # Arch and CachyOS
+sudo apt install ./magic-trackpad_2.0.0-1_amd64.deb  # Debian 13
 ```
 
 ## Install on Debian 13 (trixie)
 
-Build the package, then install it. The `.deb` depends on PySide6, BlueZ, pkexec, xinput, libinput, gsettings, and the Qt platform plugins for X11 and Wayland:
+Build the package, then install it. Debian 13 ships an older Rust than the app needs, so get a current one from [rustup.rs](https://rustup.rs) first:
 
 ```bash
-sudo apt install python3 dpkg-dev
+sudo apt install build-essential dpkg-dev pkg-config libfontconfig-dev
 ./packaging/debian/build-deb.sh
-sudo apt install ./dist/magic-trackpad_1.1.0-1_all.deb
+sudo apt install ./dist/magic-trackpad_2.0.0-1_amd64.deb
 ```
 
 `apt` will pull the runtime dependencies listed in the package.
@@ -93,16 +93,19 @@ nix run github:SHAHEII/magic-trackpad-linux
 
 ## From a checkout
 
+Rust 1.95 or newer:
+
 ```bash
-python3 -m pip install --user PySide6
-python3 -m magic_trackpad
+cargo run --release
 ```
 
 System fixes from a checkout, until the package's polkit helper is installed:
 
 ```bash
-sudo python3 -m magic_trackpad --root-helper install all
+sudo target/release/magic-trackpad --root-helper install all
 ```
+
+Run the tests with `cargo test`. The interface tests drive the real window and need no display.
 
 ## First run
 
@@ -111,7 +114,7 @@ sudo python3 -m magic_trackpad --root-helper install all
 3. Set tap, scrolling, click method, and pointer speed, then **Apply**. The app says **Could not apply** when the desktop did not take the change.
 4. Run **Diagnostics**. If it recommends a fix, install it from **System fixes** (administrator password). Files you already had are kept or backed up, and **Undo** puts them back.
 
-The tray icon shows a battery fill, a charging mark when the kernel reports it, and a disconnected state. The tooltip is the exact percentage and USB or Bluetooth. Its menu opens the app, shows that status, applies settings, and quits. **Start the tray at login** writes an XDG autostart entry so the process has your Plasma or Hyprland session. A systemd user unit is installed but not enabled; enable it only if your session environment is imported into systemd (`systemctl --user enable --now magic-trackpad.service`).
+The tray icon shows a battery fill, a charging mark when the kernel reports it, and a disconnected state. The tooltip is the exact percentage and USB or Bluetooth. Its menu opens the app, shows that status, applies settings, and quits. **Start at login** writes an XDG autostart entry so the process has your Plasma or Hyprland session. A systemd user unit is installed but not enabled; enable it only if your session environment is imported into systemd (`systemctl --user enable --now magic-trackpad.service`).
 
 KDE Plasma provides the Status Notifier watcher the tray uses. Hyprland does not. Use a bar that implements it, for example waybar:
 

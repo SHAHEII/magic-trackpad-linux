@@ -1,15 +1,11 @@
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
+/target/
 dist/
-build/
 *.deb
 *.pkg.tar*
-*.pkg.tar*.sig
-pkg/
-src/
-.mypy_cache/
-.venv/
 result
+
+# makepkg works in these. The Rust sources are in app/ because of src/.
+/src/
+/pkg/
+/packaging/arch/src/
+/packaging/arch/pkg/
